@@ -472,7 +472,7 @@ void reclaim_bootstrap_soinfo() {
   void *still_loaded = dlopen(loader_name, RTLD_NOW | RTLD_NOLOAD);
   if (still_loaded != nullptr) {
     dlclose(still_loaded);
-    LOGI("soinfo reclaim: loader still loaded, skipping");
+    ZLOGI("soinfo reclaim: loader still loaded, skipping");
     return;
   }
   static const char *const candidates[] = {
@@ -480,7 +480,7 @@ void reclaim_bootstrap_soinfo() {
       "libjnigraphics.so", "libvulkan.so"};
   for (const char *name : candidates) {
     void *handle = dlopen(name, RTLD_NOW | RTLD_LOCAL);
-    LOGI("soinfo reclaim: dlopen(%s)=%p err=%s", name, handle,
+    ZLOGI("soinfo reclaim: dlopen(%s)=%p err=%s", name, handle,
          handle ? "none" : dlerror());
     if (handle != nullptr) {
       g_soinfo_hold_handle = handle;
