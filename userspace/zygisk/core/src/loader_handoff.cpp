@@ -616,23 +616,31 @@ bool yukizygisk::handoff::anonymous_image_matches(uintptr_t base, size_t span) {
 bool yukizygisk::handoff::release_dependencies() {
   if (!g_dependencies_transferred)
     return false;
+  ZLOGI("release_dependencies: enter deps=%zu exc=%p", g_dependency_count,
+        g_exception_loader_handle);
   if (g_exception_loader_handle != nullptr) {
     module_exceptions::set_external_bridge(nullptr);
     // NDK libc++abi keeps per-thread emutls destructors after a catch. Their
     // owner must remain mapped until process exit, including on other threads.
     if (!module_exceptions::external_exception_caught()) {
-      if (dlclose(g_exception_loader_handle) != 0) {
+      const int rc = dlclose(g_exception_loader_handle);
+      ZLOGI("release_dependencies: dlclose(exception)=%d", rc);
+      if (rc != 0) {
         module_exceptions::set_external_bridge(g_exception_bridge);
         return false;
       }
       g_exception_loader_handle = nullptr;
       g_exception_bridge = nullptr;
+    } else {
+      ZLOGI("release_dependencies: exception caught, keeping loader");
     }
   }
   for (size_t i = g_dependency_count; i != 0; --i) {
     void *&handle = g_bootstrap_dependencies[i - 1];
     if (handle != nullptr) {
-      if (dlclose(handle) != 0)
+      const int rc = dlclose(handle);
+      ZLOGI("release_dependencies: dlclose(dep %zu)=%d", i - 1, rc);
+      if (rc != 0)
         return false;
       handle = nullptr;
     }
@@ -657,7 +665,9 @@ void *yukizygisk::handoff::take_core_reference() {
 bool yukizygisk::handoff::close_loader_reference() {
   if (g_system_loader_handle == nullptr)
     return false;
-  if (dlclose(g_system_loader_handle) != 0)
+  const int rc = dlclose(g_system_loader_handle);
+  ZLOGI("close_loader_reference: dlclose(loader)=%d", rc);
+  if (rc != 0)
     return false;
   g_system_loader_handle = nullptr;
   reclaim_bootstrap_soinfo();
