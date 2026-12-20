@@ -631,6 +631,9 @@ bool yukizygisk::handoff::release_dependencies() {
       }
       g_exception_loader_handle = nullptr;
       g_exception_bridge = nullptr;
+      // The loader slot is freed by this dlclose; take it before any other
+      // dependency handle is released so the refill lands on that slot.
+      reclaim_bootstrap_soinfo();
     } else {
       ZLOGI("release_dependencies: exception caught, keeping loader");
     }
