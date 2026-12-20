@@ -102,11 +102,33 @@ jobs:
       - name: Test Viola verification
         run: python3 -m unittest discover -s tests/viola -p 'test_*.py'
 
+      - name: Create development signing key
+        run: |
+          set -euo pipefail
+          install -d -m 0700 "$RUNNER_TEMP/gnupg"
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          gpg --batch --passphrase '' --quick-generate-key "YukiZygisk dev build <dev@invalid>" nistp521 cert 1d
+          primary="$(gpg --batch --with-colons --list-keys | awk -F: '$1=="fpr"{print $10; exit}')"
+          gpg --batch --passphrase '' --quick-add-key "$primary" nistp521/sign sign 1d
+          signer="$(gpg --batch --with-colons --list-keys "$primary" | awk -F: '$1=="fpr"{print $10}' | tail -n1)"
+          printf 'GNUPGHOME=%s\nVIOLA_DEV_KEY=%s\n' "$GNUPGHOME" "$signer" >> "$GITHUB_ENV"
+          gpg --batch --export-secret-keys --armor "$primary" > "$RUNNER_TEMP/dev-signing-key.asc"
+          printf '%s\n' "$signer" > "$RUNNER_TEMP/dev-signing-key.fpr"
+
+      - name: Upload development signing key
+        uses: actions/upload-artifact@v6
+        with:
+          name: yukizygisk-dev-signing
+          path: |
+            ${{ runner.temp }}/dev-signing-key.asc
+            ${{ runner.temp }}/dev-signing-key.fpr
+          if-no-files-found: error
+
       - name: Build fixed-trust Viola and loader identity
         run: |
           set -euo pipefail
           test -n "${ANDROID_NDK_HOME:-}"
-          ./build.sh viola
+          ./build.sh viola --viola-profile dev --viola-key "$VIOLA_DEV_KEY"
 
       - name: Upload public build context
         uses: actions/upload-artifact@v6
@@ -302,17 +324,17 @@ jobs:
           name: yukizygisk-userspace-arm64-v8a
           path: build/out
 
+      - name: Download development signing key
+        uses: actions/download-artifact@v7
+        with:
+          name: yukizygisk-dev-signing
+          path: signing
+
       - name: Sign and verify all-KMI module package
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-          VIOLA_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
           set -euo pipefail
-          if [ -z "$GPG_PRIVATE_KEY" ]; then
-            echo "Official packaging requires GPG_PRIVATE_KEY."
-            exit 1
-          fi
           VIOLA_SIGNING_HOME="$(mktemp -d)"
           export GNUPGHOME="$VIOLA_SIGNING_HOME"
           chmod 0700 "$VIOLA_SIGNING_HOME"
@@ -321,9 +343,9 @@ jobs:
             rm -rf -- "$VIOLA_SIGNING_HOME"
           }
           trap cleanup_signing EXIT
-          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
-          unset GPG_PRIVATE_KEY
-          ./build.sh package --all-kmis --skip-viola --skip-kernel --skip-daemon --skip-ctl --skip-payloads
+          gpg --batch --import signing/dev-signing-key.asc
+          signer="$(cat signing/dev-signing-key.fpr)"
+          ./build.sh package --all-kmis --viola-profile dev --viola-key "$signer" --skip-viola --skip-kernel --skip-daemon --skip-ctl --skip-payloads
           unzip -Z1 build/out/YukiZygisk-*-all-kmi-arm64-v8a.zip | sort
 
       - name: Upload module package

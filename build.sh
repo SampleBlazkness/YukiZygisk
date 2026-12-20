@@ -267,7 +267,6 @@ check_package_deps() {
 compute_version() {
 	VERSION_CODE=10228
 	VERSION_NAME="v0.7.0-10228-patched"
-	[[ "$VIOLA_PROFILE" != dev ]] || VERSION_NAME="${VERSION_NAME}-dev"
 	export VERSION_NAME VERSION_CODE
 }
 
@@ -280,13 +279,6 @@ stamp_module_prop() {
 	else
 		sed -i "s/^version=.*/version=$VERSION_NAME/" "$prop"
 		sed -i "s/^versionCode=.*/versionCode=$VERSION_CODE/" "$prop"
-	fi
-	if [[ "$VIOLA_PROFILE" == dev ]]; then
-		if [[ "$(uname -s)" == "Darwin" ]]; then
-			sed -i '' 's/^name=.*/name=YukiZygisk (Development)/' "$prop"
-		else
-			sed -i 's/^name=.*/name=YukiZygisk (Development)/' "$prop"
-		fi
 	fi
 }
 
