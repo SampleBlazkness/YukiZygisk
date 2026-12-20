@@ -1,5 +1,7 @@
 #include "loader_handoff.hpp"
 
+#include "log.hpp"
+
 #include "checked_storage.hpp"
 #include "module_exceptions.hpp"
 
@@ -470,12 +472,16 @@ void reclaim_bootstrap_soinfo() {
   void *still_loaded = dlopen(loader_name, RTLD_NOW | RTLD_NOLOAD);
   if (still_loaded != nullptr) {
     dlclose(still_loaded);
+    LOGI("soinfo reclaim: loader still loaded, skipping");
     return;
   }
   static const char *const candidates[] = {
-      "libkeyutils.so", "libexif.so", "libjnigraphics.so", "libvulkan.so"};
+      "libneuralnetworks.so", "libkeyutils.so", "libexif.so",
+      "libjnigraphics.so", "libvulkan.so"};
   for (const char *name : candidates) {
     void *handle = dlopen(name, RTLD_NOW | RTLD_LOCAL);
+    LOGI("soinfo reclaim: dlopen(%s)=%p err=%s", name, handle,
+         handle ? "none" : dlerror());
     if (handle != nullptr) {
       g_soinfo_hold_handle = handle;
       return;
