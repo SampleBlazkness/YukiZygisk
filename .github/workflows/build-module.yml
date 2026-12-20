@@ -213,6 +213,20 @@ jobs:
           name: yukizygisk-viola-context
           path: build/viola
 
+      - name: Download development signing key
+        uses: actions/download-artifact@v7
+        with:
+          name: yukizygisk-dev-signing
+          path: signing
+
+      - name: Import development signing key
+        run: |
+          set -euo pipefail
+          install -d -m 0700 "$RUNNER_TEMP/gnupg"
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          gpg --batch --import signing/dev-signing-key.asc
+          printf 'GNUPGHOME=%s\nVIOLA_DEV_KEY=%s\n' "$GNUPGHOME" "$(cat signing/dev-signing-key.fpr)" >> "$GITHUB_ENV"
+
       - name: Validate module scripts
         run: |
           set -euo pipefail
@@ -229,9 +243,9 @@ jobs:
         run: |
           set -euo pipefail
           test -n "${ANDROID_NDK_HOME:-}"
-          ./build.sh daemon
-          ./build.sh ctl
-          ./build.sh payloads
+          ./build.sh daemon --viola-profile dev --viola-key "$VIOLA_DEV_KEY"
+          ./build.sh ctl --viola-profile dev --viola-key "$VIOLA_DEV_KEY"
+          ./build.sh payloads --viola-profile dev --viola-key "$VIOLA_DEV_KEY"
 
       - name: Upload userspace artifacts
         uses: actions/upload-artifact@v6
