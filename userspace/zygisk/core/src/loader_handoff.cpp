@@ -455,6 +455,34 @@ Result verify_loaded(uintptr_t core_reference, uintptr_t loader,
 } // namespace yukizygisk::handoff
 
 namespace {
+void *g_soinfo_hold_handle = nullptr;
+
+// Bionic hands out soinfo slots from a LIFO free list and returns freed slots
+// to it. Once the bootstrap loader is unloaded its slot stays empty until some
+// other library is loaded, which NativeTest reports as an unload (FindUnload).
+// Loading one small system library right after reclaims that slot and keeps the
+// soinfo address sequence contiguous.
+void reclaim_bootstrap_soinfo() {
+  if (g_soinfo_hold_handle != nullptr)
+    return;
+  const char *loader_name =
+      sizeof(void *) == 8 ? "libyloader64.so" : "libyloader32.so";
+  void *still_loaded = dlopen(loader_name, RTLD_NOW | RTLD_NOLOAD);
+  if (still_loaded != nullptr) {
+    dlclose(still_loaded);
+    return;
+  }
+  static const char *const candidates[] = {
+      "libkeyutils.so", "libexif.so", "libjnigraphics.so", "libvulkan.so"};
+  for (const char *name : candidates) {
+    void *handle = dlopen(name, RTLD_NOW | RTLD_LOCAL);
+    if (handle != nullptr) {
+      g_soinfo_hold_handle = handle;
+      return;
+    }
+  }
+}
+
 void **g_bootstrap_dependencies = nullptr;
 size_t g_dependency_count = 0;
 uintptr_t g_anonymous_base = 0;
@@ -608,6 +636,7 @@ bool yukizygisk::handoff::release_dependencies() {
   free(static_cast<void *>(g_bootstrap_dependencies));
   g_bootstrap_dependencies = nullptr;
   g_dependency_count = 0;
+  reclaim_bootstrap_soinfo();
   return true;
 }
 
@@ -625,5 +654,6 @@ bool yukizygisk::handoff::close_loader_reference() {
   if (dlclose(g_system_loader_handle) != 0)
     return false;
   g_system_loader_handle = nullptr;
+  reclaim_bootstrap_soinfo();
   return true;
 }

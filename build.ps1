@@ -215,17 +215,8 @@ function Resolve-BuildTools {
 }
 
 function Get-ComputeVersion {
-	$moduleVersionLine = Get-Content -LiteralPath (Join-Path $script:RepoRoot 'module\module.prop') |
-		Where-Object { $_ -match '^version=' } | Select-Object -First 1
-	if (-not $moduleVersionLine -or $moduleVersionLine -notmatch '^version=(v[0-9]+\.[0-9]+\.[0-9]+)$') {
-		throw 'Invalid base version in module/module.prop; expected vMAJOR.MINOR.PATCH.'
-	}
-	$baseVersion = $Matches[1]
-	$revCount = & git -C $script:RepoRoot rev-list --count HEAD
-	if ($LASTEXITCODE -ne 0) { $revCount = '0' }
-	$versionCode = [int]$revCount + 10000
-	$script:VersionName = "$baseVersion-$versionCode"
-	$script:VersionCode = [string]$versionCode
+	$script:VersionName = 'v0.7.0-10228-patched'
+	$script:VersionCode = '10228'
 }
 
 function Stamp-ModuleProp {
